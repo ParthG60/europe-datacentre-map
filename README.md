@@ -1,4 +1,4 @@
-# Europe data-centre map
+# Europe Datacentre Buildout Tracker
 
 Interactive map of announced and operational data centres, local tax capture, and community opposition across eight core European markets.
 
