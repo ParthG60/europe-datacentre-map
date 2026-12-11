@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contested data-centre sites: 8 core European markets</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet">
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Contested European data-centre sites</h1>
+      <p class="sub">Covering Europe's 8 core data-centre markets (UK, Germany, France, Ireland, Netherlands, Spain, Finland, Denmark) · <a href="https://parthgoyal.uk/uk-datacentre-map/">UK planning deep-dive map →</a></p>
+    </div>
+    <p class="gen">Data generated <span id="gen"></span></p>
+  </header>
+
+  <nav class="presets" id="presets" aria-label="Story presets"></nav>
+  <p class="preset-note" id="preset-note"></p>
+
+  <nav class="filters">
+    <label>Country <select id="f-country" class="wide"></select></label>
+    <label>Opposition <select id="f-opp"></select></label>
+    <label>Lifecycle <select id="f-life"></select></label>
+    <label>Scale <select id="f-scale"></select></label>
+    <label>Issue <select id="f-issue"></select></label>
+    <label class="check" id="clusters-wrap" hidden>
+      <input type="checkbox" id="f-clusters"> Clusters
+    </label>
+    <button id="f-reset" type="button">Reset</button>
+    <span id="count" class="count"></span>
+  </nav>
+
+  <main class="layout" id="layout">
+    <aside class="panel side" id="side">
+      <button id="back" class="back" type="button" hidden>← Back to 8 Markets</button>
+      <section class="card" id="leader"></section>
+      <div class="kpis" id="kpis"></div>
+
+      <section class="card" id="fiscal"></section>
+
+      <section class="card">
+        <h2>Lifecycle</h2>
+        <div class="stack" id="life-bar"></div>
+        <ul class="stack-legend" id="life-legend"></ul>
+      </section>
+
+      <section class="card">
+        <h2>Issue breakdown</h2>
+        <p class="note" id="freq-note"></p>
+        <div id="freq"></div>
+      </section>
+
+      <p class="source">Sources: Ember (national electricity mix, 2025), IEA and national statistics for data-centre electricity share (CSO Ireland 2024), WRI Aqueduct (water-stress baseline), MapOfDataCenters, DataCenterDispatch, PeeringDB, Google News RSS, UK Valuation Office Agency and UK Parliament petitions (UK rows), and statutory municipal property/business tax schedules (validated against audited local council bills). Capacity is disclosed where stated; otherwise it is an estimate from site footprint, operator or project type. Jobs are developer claims.</p>
+    </aside>
+
+    <section class="map-wrap">
+      <div id="map"></div>
+      <button id="map-reset" class="map-reset" type="button">Reset view</button>
+      <div id="tip" class="tip" hidden></div>
+      <div class="legend" id="legend"></div>
+    </section>
+
+    <aside class="panel drawer" id="drawer">
+      <div class="drawer-head">
+        <span class="drawer-title">Site detail</span>
+        <button id="d-close" type="button" aria-label="Close">×</button>
+      </div>
+      <div id="d-body" class="drawer-body"></div>
+    </aside>
+  </main>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
