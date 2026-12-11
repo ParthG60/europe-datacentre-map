@@ -61,7 +61,10 @@ function setTheme(t) {
   THEME = t;
   paintTheme();
   try { localStorage.setItem('dc-theme', t); } catch (e) {}
-  if (map) { map.setStyle(STYLES[t]); map.once('style.load', () => { addMapLayers(); refresh(); }); }
+  if (map) {
+    map.once('style.load', () => { addMapLayers(); refresh(); });
+    map.setStyle(STYLES[t], { diff: false });
+  }
 }
 const EU_CENTER = [8.5, 51.2], EU_ZOOM = 4.0;
 const EU_BOUNDS = [[-10.5, 36.2], [29.0, 65.5]]; // Spain/Ireland west to Finland east
@@ -884,10 +887,10 @@ function hover(layer, textFn) {
 
 function addMapLayers() {
   const empty = { type: 'FeatureCollection', features: [] };
-  map.addSource('sites', { type: 'geojson', data: empty });
-  map.addSource('ops', { type: 'geojson', data: empty });
-  map.addSource('clusters', { type: 'geojson', data: empty });
-  map.addLayer({
+  if (!map.getSource('sites')) map.addSource('sites', { type: 'geojson', data: empty });
+  if (!map.getSource('ops')) map.addSource('ops', { type: 'geojson', data: empty });
+  if (!map.getSource('clusters')) map.addSource('clusters', { type: 'geojson', data: empty });
+  if (!map.getLayer('sites')) map.addLayer({
     id: 'sites', type: 'circle', source: 'sites',
     paint: {
       'circle-color': ['get', 'color'], 'circle-radius': ['get', 'r'], 'circle-opacity': 0.85,
@@ -895,11 +898,11 @@ function addMapLayers() {
       'circle-stroke-width': ['case', ['get', 'implied'], 1.5, 1],
     },
   });
-  map.addLayer({
+  if (!map.getLayer('ops')) map.addLayer({
     id: 'ops', type: 'circle', source: 'ops', layout: { visibility: 'none' },
     paint: { 'circle-color': PAL.teal, 'circle-radius': ['get', 'r'], 'circle-opacity': 0.95, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 },
   });
-  map.addLayer({
+  if (!map.getLayer('clusters')) map.addLayer({
     id: 'clusters', type: 'circle', source: 'clusters', layout: { visibility: 'none' },
     paint: { 'circle-color': PAL.teal, 'circle-radius': ['get', 'r'], 'circle-opacity': 0.8, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 },
   });
@@ -933,6 +936,8 @@ function initMap() {
 }
 
 async function main() {
+  THEME = readTheme(); paintTheme();
+  if ($('theme-toggle')) $('theme-toggle').addEventListener('click', () => setTheme(THEME === 'dark' ? 'light' : 'dark'));
   DATA = await (await fetch('./data/eu_dc_dashboard.json')).json();
   DATA.sites = DATA.sites.filter(s => CORE.includes(s.country));
   DATA.operational_sites = DATA.operational_sites.filter(o => CORE.includes(o.country));
@@ -950,8 +955,6 @@ async function main() {
   $('gen').textContent = DATA.generated;
   initFilters();
   $('d-body').innerHTML = welcomeHtml();
-  THEME = readTheme(); paintTheme();
-  $('theme-toggle').addEventListener('click', () => setTheme(THEME === 'dark' ? 'light' : 'dark'));
   initMap();
   $('d-close').addEventListener('click', closeDrawer);
   window.addEventListener('resize', () => map && map.resize());
