@@ -57,12 +57,15 @@ function paintTheme() {
   else if (root) root.removeAttribute('data-theme');
   $('theme-toggle').textContent = THEME === 'dark' ? '☀ Light' : '☾ Dark';
 }
+let onStyleLoad = null, sideScroll = 0;
 function setTheme(t) {
   THEME = t;
   paintTheme();
   try { localStorage.setItem('dc-theme', t); } catch (e) {}
   if (map) {
-    map.once('style.load', () => { addMapLayers(); refresh(); });
+    if (onStyleLoad) map.off('style.load', onStyleLoad); // rapid toggles: keep only the latest handler
+    onStyleLoad = () => { onStyleLoad = null; addMapLayers(); refresh(); };
+    map.on('style.load', onStyleLoad);
     map.setStyle(STYLES[t], { diff: false });
   }
 }
@@ -217,6 +220,7 @@ function renderLeader() {
   const cov = code => ((DATA.country_summary || []).find(x => x.country_code === code) || {}).news_coverage_pct;
   const thinFlag = code => (cov(code) != null && cov(code) < 25
     ? `<span class="thin" title="Thin local news indexing: only ${cov(code)}% of schemes have a matched source, so contested share may be understated">†</span>` : '');
+  const thin = core.filter(c => cov(c) != null && cov(c) < 25);
   const title = state.country === 'exUK' ? '7 EU markets (ex-UK), ranked by Announced Pipeline GW' : '8 markets, ranked by Announced Pipeline GW';
   $('leader').innerHTML = `<h2>${title}</h2>
     <p class="click-prompt">Select any country below to inspect its local tax band, electricity mix, and opposition evidence →</p>
@@ -226,9 +230,7 @@ function renderLeader() {
       <td>${r.loc != null ? `${fmtN(r.loc)}${r.inKind > 0 ? '<br><small class="muted tag-inkind">+ in-kind heat</small>' : ''}` : 'n/a'}</td>
       <td><span class="lb-arrow" aria-hidden="true">›</span></td></tr>`).join('')}
     </tbody></table>
-    <p class="note">Click a market to open its dossier. Announced pipeline GW is not operational capacity (about 13 GW live in Europe, CBRE Q2 2026). Contested = the scheme has documented opposition.</p>
-    <p class="note">Coverage: UK's 164 schemes come from exhaustive local planning-portal and NSIP tracking; EU's 271 come from MapOfDC (≥20 MW) plus a curated registry and news tracking.</p>
-    <p class="note"><span class="thin">†</span> Thin local news indexing (under 25% of schemes have a matched source: ${core.filter(c => cov(c) != null && cov(c) < 25).map(c => `${esc(COUNTRY[c].name)} ${cov(c)}%`).join(', ') || 'none'}). Contested share may be understated.</p>`;
+    <p class="note">Pipeline GW is announced, not operational (about 13 GW live in Europe, CBRE Q2 2026). Contested = documented opposition. UK: exhaustive planning-portal tracking; EU: MapOfDC (≥20 MW) plus registry and news.${thin.length ? ` <span class="thin">†</span> Thin news indexing (under 25% matched: ${thin.map(c => `${esc(COUNTRY[c].name)} ${cov(c)}%`).join(', ')}), so contested share may be understated.` : ''}</p>`;
 }
 
 function selectCountry(code) {
@@ -544,9 +546,9 @@ function initFilters() {
   });
   $('leader').addEventListener('click', e => {
     const row = e.target.closest('.lb-row');
-    if (row) selectCountry(row.dataset.code);
+    if (row) { sideScroll = $('side').scrollTop; selectCountry(row.dataset.code); }
   });
-  $('back').addEventListener('click', () => { closeDrawer(); selectCountry('all'); });
+  $('back').addEventListener('click', () => { closeDrawer(); selectCountry('all'); $('side').scrollTop = sideScroll; });
   $('map-reset').addEventListener('click', () => map.fitBounds(EU_BOUNDS, { padding: 48, duration: 600 }));
 }
 
@@ -584,15 +586,16 @@ function summaryCard(s) {
 }
 
 // right drawer: collapsed by default; opened by site/ops/cluster clicks, closed by × / empty map / Back
+// overlay drawer: no grid change, so the map never resizes under the cursor
 function showDrawer() {
   $('drawer').classList.add('open');
   $('layout').classList.add('drawer-open');
-  if (map) map.resize();
+  $('drawer-scrim').hidden = false;
 }
 function closeDrawer() {
   $('drawer').classList.remove('open');
   $('layout').classList.remove('drawer-open');
-  if (map) map.resize();
+  $('drawer-scrim').hidden = true;
 }
 
 // ---- session 10 drawer helpers ----
@@ -698,7 +701,7 @@ function openDrawer(id) {
 
     <dl class="kv">
       <dt>Operator / Applicant</dt><dd>${esc(s.operator || s.applicant || 'not stated')}</dd>
-      <dt>Lifecycle</dt><dd>${esc(s.lifecycle)}${s.stage ? ' · ' + esc(s.stage) : ''}${s.status ? ' · ' + esc(s.status) : ''}</dd>
+      <dt>Stage</dt><dd>${esc(s.stage || 'not stated')}${s.status ? ' · ' + esc(s.status) : ''}</dd>
       <dt>Env. regulator</dt><dd>${esc(reg)}</dd>
       <dt>Local tax</dt><dd>${esc(c.local_tax_instrument || 'not verified')}</dd>
       <dt>Waste heat</dt><dd>${esc(c.waste_heat_rule || 'not verified')}</dd>
@@ -957,6 +960,8 @@ async function main() {
   $('d-body').innerHTML = welcomeHtml();
   initMap();
   $('d-close').addEventListener('click', closeDrawer);
+  $('drawer-scrim').addEventListener('click', closeDrawer);
+  window.addEventListener('keydown', e => { if (e.key === 'Escape' && $('drawer').classList.contains('open')) closeDrawer(); });
   window.addEventListener('resize', () => map && map.resize());
 }
 
