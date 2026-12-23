@@ -55,7 +55,7 @@ function paintTheme() {
   const root = typeof document !== 'undefined' && document.documentElement;
   if (root && THEME === 'dark') root.setAttribute('data-theme', 'dark');
   else if (root) root.removeAttribute('data-theme');
-  $('theme-toggle').textContent = THEME === 'dark' ? '☀ Light' : '☾ Dark';
+  $('theme-toggle').textContent = THEME === 'dark' ? '☀' : '☾';
 }
 let onStyleLoad = null, sideScroll = 0;
 function setTheme(t) {
@@ -105,7 +105,7 @@ const isImplied = s => s.disclosed_mw == null && mwOf(s) != null;
 const isContested = s => s.opposition_status === 'Contested';
 const dateVal = d => { const t = Date.parse(d); return isNaN(t) ? 0 : t; };
 const safeUrl = u => (/^https?:\/\//.test(u || '') ? esc(u) : '#');
-const radius = mw => (mw == null ? 3 : Math.max(3, Math.min(18, 0.6 * Math.sqrt(mw))));
+const radius = mw => (mw == null ? 2.5 : Math.max(2.5, Math.min(14, 0.45 * Math.sqrt(mw))));
 const tierOf = mw => (mw == null ? 'Undisclosed' : mw >= 100 ? 'Hyperscale (≥100 MW)' : mw >= 20 ? 'Large (20–99 MW)' : mw >= 5 ? 'Mid (5–19 MW)' : 'Sub-5 MW');
 const sourceLabel = q => {
   const p = String(q || '').split(':')[0];
@@ -150,6 +150,41 @@ function renderPresets() {
   $('presets').innerHTML = PRESETS.map(p => `<button type="button" class="preset${cur === p ? ' active' : ''}" data-preset="${p.id}">${esc(p.label)}</button>`).join('');
 }
 
+// active non-default filters as removable chips; badge count on the Filters button
+function activeChips() {
+  const out = [];
+  if (state.country !== 'all') out.push(['country', `Market: ${state.country === 'exUK' ? 'Europe ex-UK' : COUNTRY[state.country].name}`]);
+  if (state.codes) out.push(['codes', `Scope: ${state.codes.map(c => COUNTRY[c].name).join(' + ')}`]);
+  if (state.opp !== 'all') out.push(['opp', `Opposition: ${state.opp}`]);
+  if (state.life !== 'all') out.push(['life', `Lifecycle: ${isLive() ? 'Live' : state.life}`]);
+  if (state.scale !== 'all') out.push(['scale', `Scale: ${state.scale}`]);
+  if (state.issue !== 'all') out.push(['issue', `Issue: ${(ISSUES.find(t => t.id === state.issue) || {}).label || state.issue}`]);
+  if (state.clusters) out.push(['clusters', 'Clusters']);
+  return out;
+}
+function renderChips() {
+  const chips = activeChips();
+  $('filters-count').textContent = chips.length;
+  $('filters-count').hidden = !chips.length;
+  $('chips-bar').hidden = !chips.length;
+  $('chips-bar').innerHTML = chips.map(([k, l]) => `<span class="achip">${esc(l)}<button type="button" data-clear="${esc(k)}" aria-label="Remove ${esc(l)}">×</button></span>`).join('');
+}
+const setOn = (el, on) => { if (on) el.classList.add('on'); else el.classList.remove('on'); };
+// viewport padding: asymmetric on desktop with the market card open, symmetric otherwise
+function viewPad() {
+  const open = !$('layout').classList.contains('side-collapsed') && window.innerWidth > 900;
+  return open ? { top: 82, right: 60, bottom: 64, left: 360 } : 40;
+}
+function setSide(open) {
+  if (open) $('layout').classList.remove('side-collapsed'); else $('layout').classList.add('side-collapsed');
+}
+function togglePop(on) {
+  $('filters-pop').hidden = !on;
+  setOn($('filters-toggle'), on);
+}
+function openCompare() { renderCompare(); $('compare-modal').hidden = false; }
+function closeCompare() { $('compare-modal').hidden = true; }
+
 function syncSelects() {
   $('f-opp').value = state.opp;
   $('f-life').value = state.life;
@@ -167,18 +202,32 @@ function issueStats(stated) {
   });
 }
 
-function renderKpis(pipe, ops) {
+// three headline KPIs; the Sites tile is a click-through to all lifecycle stages
+function renderKpis(pipe) {
   const contested = pipe.filter(isContested);
   const disc = pipe.reduce((a, s) => a + (s.disclosed_mw || 0), 0);
   const estExtra = pipe.filter(s => s.disclosed_mw == null).reduce((a, s) => a + (mwOf(s) || 0), 0);
-  const opsMW = ops.reduce((a, o) => a + (o.mw || 0), 0);
   const tile = (lbl, val, sub, life) => `<div class="kpi${life != null ? ' kpi-link' : ''}"${life != null ? ` data-life="${esc(life)}"` : ''}><div class="k-lbl">${lbl}</div><div class="k-val">${val}</div><div class="k-sub">${sub}</div></div>`;
   $('kpis').innerHTML = [
-    tile('Pipeline schemes', fmtN(pipe.length), `of ${fmtN(sites.length)} in 8 markets`, 'all'),
-    tile('Live facilities (≥5 MW / hub)', fmtN(ops.length), `${fmtMW(opsMW)} disclosed across ${ops.filter(o => o.mw != null).length} sites (operational, not pipeline)`, LIVE),
-    tile('Contested schemes', `N=${fmtN(contested.length)}`, `of ${fmtN(pipe.length)} filtered schemes`),
-    tile('Announced pipeline', `${(disc / 1000).toFixed(1)} GW announced`, `<span class="muted">+ ~${(estExtra / 1000).toFixed(1)} GW est. across undisclosed projects</span>`),
+    tile('Sites', fmtN(pipe.length), `of ${fmtN(sites.length)}`, 'all'),
+    tile('Disclosed', `${(disc / 1000).toFixed(1)} GW`, `+~${(estExtra / 1000).toFixed(1)} GW est.`),
+    tile('Contested', pipe.length ? pct(contested.length / pipe.length) : '–', `N=${fmtN(contested.length)}`),
   ].join('');
+}
+
+// one row per market: shared by the Level 1 list and the Compare modal
+function marketRows() {
+  const cov = code => ((DATA.country_summary || []).find(x => x.country_code === code) || {}).news_coverage_pct;
+  return activeCore().map(code => {
+    const ss = sites.filter(s => s.country === code);
+    const mw = ss.reduce((a, s) => a + (s.disclosed_mw || 0), 0);
+    const f = fiscalOf(code);
+    return {
+      code, name: COUNTRY[code].name, n: ss.length, gw: mw / 1000,
+      cpct: ss.length ? ss.filter(isContested).length / ss.length : 0,
+      cov: cov(code) ?? null, loc: f ? f.net : null, inKind: f ? f.inKind || 0 : 0, clean: COUNTRY[code].clean_elec_pct ?? null,
+    };
+  });
 }
 
 // ---- Fiscal card: branches on the country filter ----
@@ -208,29 +257,34 @@ function renderBenefitCard(el) {
 }
 
 // Leaderboard (Level 1): markets ranked by pipeline GW; row click opens the country dossier
+// Level 1 market list: code, name, GW bar, disclosed GW, contested share; footer opens Compare
 function renderLeader() {
-  const core = activeCore();
-  const rows = core.map(code => {
-    const ss = sites.filter(s => s.country === code);
-    const mw = ss.reduce((a, s) => a + (s.disclosed_mw || 0), 0);
-    const contested = ss.filter(isContested).length;
-    const f = fiscalOf(code);
-    return { code, name: COUNTRY[code].name, gw: mw / 1000, cpct: ss.length ? contested / ss.length : 0, loc: f ? f.net : null, inKind: f ? f.inKind : 0 };
-  }).sort((a, b) => b.gw - a.gw);
-  const cov = code => ((DATA.country_summary || []).find(x => x.country_code === code) || {}).news_coverage_pct;
-  const thinFlag = code => (cov(code) != null && cov(code) < 25
-    ? `<span class="thin" title="Thin local news indexing: only ${cov(code)}% of schemes have a matched source, so contested share may be understated">†</span>` : '');
-  const thin = core.filter(c => cov(c) != null && cov(c) < 25);
-  const title = state.country === 'exUK' ? '7 EU markets (ex-UK), ranked by Announced Pipeline GW' : '8 markets, ranked by Announced Pipeline GW';
-  $('leader').innerHTML = `<h2>${title}</h2>
-    <p class="click-prompt">Select any country below to inspect its local tax band, electricity mix, and opposition evidence →</p>
-    <table class="lb"><thead><tr><th>Market</th><th>Announced pipeline GW</th><th>Contested</th><th title="Typical council, annual USD PPP/MW">Est. local tax / MW<br><small class="muted">Typical council, annual USD PPP/MW</small></th><th></th></tr></thead><tbody>
-    ${rows.map(r => `<tr class="lb-row" data-code="${esc(r.code)}"><td>${flagOf(r.code)} ${esc(r.name)}</td><td>${r.gw.toFixed(1)}</td>
-      <td><span class="mini"><span style="width:${(r.cpct * 100).toFixed(0)}%"></span></span>${pct(r.cpct)}${thinFlag(r.code)}</td>
-      <td>${r.loc != null ? `${fmtN(r.loc)}${r.inKind > 0 ? '<br><small class="muted tag-inkind">+ in-kind heat</small>' : ''}` : 'n/a'}</td>
-      <td><span class="lb-arrow" aria-hidden="true">›</span></td></tr>`).join('')}
-    </tbody></table>
-    <p class="note">Pipeline GW is announced, not operational (about 13 GW live in Europe, CBRE Q2 2026). Contested = documented opposition. UK: exhaustive planning-portal tracking; EU: MapOfDC (≥20 MW) plus registry and news.${thin.length ? ` <span class="thin">†</span> Thin news indexing (under 25% matched: ${thin.map(c => `${esc(COUNTRY[c].name)} ${cov(c)}%`).join(', ')}), so contested share may be understated.` : ''}</p>`;
+  const rows = marketRows().sort((a, b) => b.gw - a.gw);
+  const maxGW = Math.max(...rows.map(r => r.gw), 0.1);
+  const title = state.country === 'exUK' ? '7 EU markets' : '8 markets';
+  $('leader').innerHTML = `<div class="mk-head"><h2>${title}</h2><span class="mk-hint">Disclosed GW · contested</span></div>
+    <ul class="mk-list">${rows.map(r => `<li class="mk-row" data-code="${esc(r.code)}" title="Open ${esc(r.name)} dossier">
+      <span class="mk-code">${esc(r.code)}</span>
+      <span class="mk-name">${esc(r.name)}</span>
+      <span class="mk-bar"><span style="width:${(r.gw / maxGW * 100).toFixed(0)}%"></span></span>
+      <span class="mk-gw">${r.gw.toFixed(1)} GW</span>
+      <span class="mk-cont">${pct(r.cpct)}${r.cov != null && r.cov < 25 ? '<span class="thin">†</span>' : ''}</span>
+    </li>`).join('')}</ul>`;
+}
+
+// Compare modal: full market table, sortable; headers stay on one line (nowrap)
+let cmpSort = { key: 'gw', dir: -1 };
+function renderCompare() {
+  const val = r => r[cmpSort.key] ?? -Infinity;
+  const rows = marketRows().sort((a, b) => (typeof val(a) === 'string' ? val(a).localeCompare(val(b)) : val(a) - val(b)) * cmpSort.dir);
+  const cols = [['name', 'Market'], ['n', 'Sites'], ['gw', 'Disclosed GW'], ['cpct', 'Contested'], ['cov', 'News coverage'],
+    ['loc', 'Council tax/MW'], ['inKind', 'In-kind heat/MW'], ['clean', 'Clean grid']];
+  const head = cols.map(([k, l]) => `<th data-sort="${k}"${cmpSort.key === k ? ' class="sorted"' : ''}>${l}${cmpSort.key === k ? (cmpSort.dir > 0 ? ' ↑' : ' ↓') : ''}</th>`).join('');
+  $('compare-body').innerHTML = `<table class="cmp"><thead><tr>${head}</tr></thead><tbody>${rows.map(r => `<tr data-code="${esc(r.code)}">
+    <td class="mkt">${flagOf(r.code)} ${esc(r.name)}</td><td>${fmtN(r.n)}</td><td>${r.gw.toFixed(1)}</td><td>${pct(r.cpct)}</td>
+    <td>${r.cov != null ? `${Math.round(r.cov)}%` : 'n/a'}${r.cov != null && r.cov < 25 ? '<span class="thin">†</span>' : ''}</td>
+    <td>${r.loc != null ? fmtN(r.loc) : 'n/a'}</td><td>${r.inKind > 0 ? `~${fmtN(r.inKind)}` : '–'}</td>
+    <td>${r.clean != null ? `${Math.round(r.clean)}%` : 'n/a'}</td></tr>`).join('')}</tbody></table>`;
 }
 
 function selectCountry(code) {
@@ -387,9 +441,9 @@ function renderLegend() {
   $('legend').innerHTML = isLive()
     ? `<div><i style="background:${PAL.teal}"></i>Operational facility (≥5 MW / hub)</div>
        <div><i style="background:#c9cfd8;opacity:.6"></i>Announced pipeline projects (faded)</div>
-       <div class="legend-size">${state.clusters ? 'Circle size = facility count per hub.' : 'Circle size = disclosed MW.'}</div>`
+       <div class="legend-size">${state.clusters ? 'Size = facilities per hub' : 'Size = disclosed MW'}</div>`
     : LIFE_BUCKETS.map(([k, l, c]) => `<div><i style="background:${c}"></i>${l}</div>`).join('') +
-      `<div class="legend-size">Circle size = announced capacity (dashed = estimated where undisclosed)</div>`;
+      `<div class="legend-size">Size = announced MW (dashed = estimated)</div>`;
 }
 
 function toGeo(list, fn) { return { type: 'FeatureCollection', features: list.filter(x => x.lat != null && x.lon != null).map(fn) }; }
@@ -424,11 +478,11 @@ function flyToPoints(pts) {
   if (pts.length === 1) return map.flyTo({ center: pts[0], zoom: 7, duration: 900 });
   const lons = pts.map(p => p[0]), lats = pts.map(p => p[1]);
   map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
-    { padding: 50, maxZoom: 7.5, duration: 900 });
+    { padding: viewPad(), maxZoom: 7.5, duration: 900 });
 }
 function flyToScope() {
   if (!map) return;
-  if (!isL2() && !state.codes) return map.fitBounds(EU_BOUNDS, { padding: 48, duration: 700 });
+  if (!isL2() && !state.codes) return map.fitBounds(EU_BOUNDS, { padding: viewPad(), duration: 700 });
   const pts = [...sites.filter(s => inCountry(s.country) && s.lat != null), ...DATA.operational_sites.filter(o => inCountry(o.country) && o.lat != null)]
     .map(p => [p.lon, p.lat]);
   flyToPoints(pts);
@@ -437,6 +491,8 @@ function flyToScope() {
 function refresh() {
   const live = isLive();
   $('clusters-wrap').hidden = !live;
+  setOn($('mode-pipe'), !live);
+  setOn($('mode-live'), live);
   const pipe = pipeSet();
   const ops = opsSet();
   $('count').textContent = live ? `${ops.length} live facilities · ${pipe.length} announced pipeline` : `${pipe.length} of ${sites.length} schemes`;
@@ -446,10 +502,15 @@ function refresh() {
   const L2 = isL2();
   $('back').hidden = !L2;
   $('leader').hidden = L2;
+  $('side-foot').hidden = L2;
+  $('fiscal').hidden = !L2;
+  $('life-card').hidden = !L2;
+  $('freq-card').hidden = !L2;
   renderLeader();
-  renderKpis(pipe, ops);
+  renderKpis(pipe);
   renderFiscal();
   renderPresets();
+  renderChips();
   renderLifecycle(pipe);
   renderFreq(pipeSet(true));
   renderLegend();
@@ -457,8 +518,8 @@ function refresh() {
   map.getSource('sites').setData(sitesGeo(pipe));
   map.getSource('ops').setData(opsGeo(ops));
   map.getSource('clusters').setData(clustersGeo());
-  map.setPaintProperty('sites', 'circle-opacity', live ? 0.14 : ['case', ['get', 'implied'], 0.5, 0.85]);
-  map.setPaintProperty('sites', 'circle-stroke-width', live ? 0 : ['case', ['get', 'implied'], 1.5, 1]);
+  map.setPaintProperty('sites', 'circle-opacity', live ? 0.14 : ['case', ['get', 'implied'], 0.45, 0.72]);
+  map.setPaintProperty('sites', 'circle-stroke-width', live ? 0 : ['case', ['get', 'implied'], 1, 0.5]);
   setVis('ops', live && !state.clusters);
   setVis('clusters', live && state.clusters);
 }
@@ -527,6 +588,20 @@ function initFilters() {
     flyToScope();
   });
   bind('f-clusters', 'clusters', true);
+  // top-bar mode segment: explicit Pipeline / Live (same state as the lifecycle select)
+  $('mode-pipe').addEventListener('click', () => setLife('all'));
+  $('mode-live').addEventListener('click', () => setLife(LIVE));
+  // removable chips: clear one filter (scope/market chips also refit the map)
+  $('chips-bar').addEventListener('click', e => {
+    const b = e.target.closest('[data-clear]');
+    if (!b) return;
+    const k = b.dataset.clear;
+    if (k === 'life') return setLife('all');
+    if (k === 'country' || k === 'codes') { state.country = 'all'; state.codes = null; syncSelects(); refresh(); return flyToScope(); }
+    state[k] = DEFAULT[k];
+    syncSelects();
+    refresh();
+  });
   $('f-reset').addEventListener('click', () => {
     Object.assign(state, DEFAULT);
     syncSelects();
@@ -540,16 +615,16 @@ function initFilters() {
     Object.assign(state, DEFAULT, p.cfg);
     syncSelects();
     refresh();
-    if (p.view && p.view.bounds) map.fitBounds(p.view.bounds, { padding: 50, duration: 900 });
+    if (p.view && p.view.bounds) map.fitBounds(p.view.bounds, { padding: viewPad(), duration: 900 });
     else if (p.view) map.flyTo({ center: p.view.center, zoom: p.view.zoom, duration: 900 });
     else flyToScope();
   });
   $('leader').addEventListener('click', e => {
-    const row = e.target.closest('.lb-row');
+    const row = e.target.closest('.mk-row');
     if (row) { sideScroll = $('side').scrollTop; selectCountry(row.dataset.code); }
   });
   $('back').addEventListener('click', () => { closeDrawer(); selectCountry('all'); $('side').scrollTop = sideScroll; });
-  $('map-reset').addEventListener('click', () => map.fitBounds(EU_BOUNDS, { padding: 48, duration: 600 }));
+  $('map-reset').addEventListener('click', () => map.fitBounds(EU_BOUNDS, { padding: viewPad(), duration: 600 }));
 }
 
 function linksBar(pairs) {
@@ -896,9 +971,9 @@ function addMapLayers() {
   if (!map.getLayer('sites')) map.addLayer({
     id: 'sites', type: 'circle', source: 'sites',
     paint: {
-      'circle-color': ['get', 'color'], 'circle-radius': ['get', 'r'], 'circle-opacity': 0.85,
+      'circle-color': ['get', 'color'], 'circle-radius': ['get', 'r'], 'circle-opacity': 0.72,
       'circle-stroke-color': ['case', ['get', 'implied'], '#374151', '#fff'],
-      'circle-stroke-width': ['case', ['get', 'implied'], 1.5, 1],
+      'circle-stroke-width': ['case', ['get', 'implied'], 1, 0.5],
     },
   });
   if (!map.getLayer('ops')) map.addLayer({
@@ -917,7 +992,7 @@ function initMap() {
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
   map.on('load', () => {
-    map.fitBounds(EU_BOUNDS, { padding: 48, duration: 0 });
+    map.fitBounds(EU_BOUNDS, { padding: viewPad(), duration: 0 });
     addMapLayers();
     hover('sites', p => {
       const s = siteById[p.id];
@@ -929,6 +1004,7 @@ function initMap() {
     });
     hover('clusters', p => `<b>${esc(p.hub)} cluster</b>${fmtN(p.n)} facilities (${fmtN(p.ge5)} ≥5 MW)<br>${fmtN(p.dn)} with disclosed MW · ${fmtMW(p.mw)}`);
     map.on('click', e => {
+      togglePop(false);
       if (!map.queryRenderedFeatures(e.point, { layers: ['sites', 'ops', 'clusters'] }).length) closeDrawer();
     });
     map.on('click', 'sites', e => openDrawer(e.features[0].properties.id));
@@ -958,10 +1034,32 @@ async function main() {
   $('gen').textContent = DATA.generated;
   initFilters();
   $('d-body').innerHTML = welcomeHtml();
+  if (window.innerWidth <= 900) setSide(false);
   initMap();
   $('d-close').addEventListener('click', closeDrawer);
   $('drawer-scrim').addEventListener('click', closeDrawer);
-  window.addEventListener('keydown', e => { if (e.key === 'Escape' && $('drawer').classList.contains('open')) closeDrawer(); });
+  $('filters-toggle').addEventListener('click', () => togglePop($('filters-pop').hidden));
+  $('compare-open').addEventListener('click', openCompare);
+  $('compare-side').addEventListener('click', openCompare);
+  $('compare-close').addEventListener('click', closeCompare);
+  $('compare-scrim').addEventListener('click', closeCompare);
+  $('compare-body').addEventListener('click', e => {
+    const th = e.target.closest('th[data-sort]');
+    const tr = e.target.closest('tr[data-code]');
+    if (th) {
+      const k = th.dataset.sort;
+      cmpSort = { key: k, dir: cmpSort.key === k ? -cmpSort.dir : (k === 'name' ? 1 : -1) };
+      renderCompare();
+    } else if (tr) { closeCompare(); selectCountry(tr.dataset.code); }
+  });
+  $('side-toggle').addEventListener('click', () => setSide(false));
+  $('side-open').addEventListener('click', () => setSide(true));
+  window.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (!$('compare-modal').hidden) closeCompare();
+    else if (!$('filters-pop').hidden) togglePop(false);
+    else if ($('drawer').classList.contains('open')) closeDrawer();
+  });
   window.addEventListener('resize', () => map && map.resize());
 }
 

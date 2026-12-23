@@ -8,57 +8,77 @@
   <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet">
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
   <script>try{if(localStorage.getItem("dc-theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
-  <header class="top">
-    <div>
-      <h1>Europe Datacentre Buildout Tracker</h1>
-      <p class="sub">Covering Europe's 8 core data-centre markets (UK, Germany, France, Ireland, Netherlands, Spain, Finland, Denmark) · <a href="https://parthgoyal.uk/uk-datacentre-map/">UK planning deep-dive map →</a></p>
+  <header class="topbar" id="topbar">
+    <div class="tb-left">
+      <h1 class="brand">Europe Datacentre Tracker</h1>
+      <span class="xlink-wrap">· <a class="xlink" href="https://parthgoyal.uk/uk-datacentre-map/">UK map →</a></span>
     </div>
-    <div class="top-right">
-      <p class="gen">Data generated <span id="gen"></span></p>
-      <button id="theme-toggle" class="theme-toggle" type="button">☾ Dark</button>
+    <div class="tb-right">
+      <div class="seg" role="group" aria-label="Map mode">
+        <button id="mode-pipe" class="seg-btn on" type="button" title="Announced pipeline schemes">Pipeline</button>
+        <button id="mode-live" class="seg-btn" type="button" title="Operational facilities (≥5 MW / hubs)">Live</button>
+      </div>
+      <button id="compare-open" class="tb-btn" type="button">Compare</button>
+      <button id="filters-toggle" class="tb-btn" type="button">Filters <span id="filters-count" class="tb-badge" hidden>0</span></button>
+      <button id="theme-toggle" class="tb-icon" type="button" aria-label="Toggle dark mode">☾</button>
     </div>
   </header>
 
-  <nav class="presets" id="presets" aria-label="Story presets"></nav>
-  <p class="preset-note" id="preset-note"></p>
-
-  <nav class="filters">
-    <label>Country <select id="f-country" class="wide"></select></label>
-    <label>Opposition <select id="f-opp"></select></label>
-    <label>Lifecycle <select id="f-life"></select></label>
-    <label>Scale <select id="f-scale"></select></label>
-    <label>Issue <select id="f-issue"></select></label>
-    <label class="check" id="clusters-wrap" hidden>
-      <input type="checkbox" id="f-clusters"> Clusters
-    </label>
-    <button id="f-reset" type="button">Reset</button>
-    <span id="count" class="count"></span>
-  </nav>
+  <div class="pop" id="filters-pop" hidden>
+    <div class="pop-head">
+      <span class="pop-title">Filters</span>
+      <span id="count" class="count"></span>
+    </div>
+    <nav class="presets" id="presets" aria-label="Story presets"></nav>
+    <p class="preset-note" id="preset-note"></p>
+    <div class="pop-grid">
+      <label class="wide">Country <select id="f-country"></select></label>
+      <label>Opposition <select id="f-opp"></select></label>
+      <label>Lifecycle <select id="f-life"></select></label>
+      <label>Scale <select id="f-scale"></select></label>
+      <label>Issue <select id="f-issue"></select></label>
+    </div>
+    <div class="pop-foot">
+      <label class="check" id="clusters-wrap" hidden>
+        <input type="checkbox" id="f-clusters"> Clusters
+      </label>
+      <p class="gen">Data generated <span id="gen"></span></p>
+      <button id="f-reset" class="btn" type="button">Reset</button>
+    </div>
+  </div>
 
   <main class="layout" id="layout">
+    <div class="chips-bar" id="chips-bar" hidden></div>
+    <button id="side-open" class="side-open" type="button">Markets</button>
+
     <aside class="panel side" id="side">
-      <button id="back" class="back" type="button" hidden>← Back to 8 Markets</button>
-      <section class="card" id="leader"></section>
+      <div class="side-head">
+        <button id="back" class="back" type="button" hidden>← All markets</button>
+        <button id="side-toggle" class="side-toggle" type="button" title="Collapse panel">«</button>
+      </div>
       <div class="kpis" id="kpis"></div>
+
+      <section class="card mk-card" id="leader"></section>
+      <div class="side-foot" id="side-foot"><button id="compare-side" class="btn-wide" type="button">Compare all 8 markets →</button></div>
 
       <section class="card" id="fiscal"></section>
 
-      <section class="card">
+      <section class="card" id="life-card">
         <h2>Lifecycle</h2>
         <div class="stack" id="life-bar"></div>
         <ul class="stack-legend" id="life-legend"></ul>
       </section>
 
-      <section class="card">
+      <section class="card" id="freq-card">
         <h2>Issue breakdown</h2>
         <p class="note" id="freq-note"></p>
         <div id="freq"></div>
       </section>
 
-      <p class="source">Sources: Ember (national electricity mix, 2025), IEA and national statistics for data-centre electricity share (CSO Ireland 2024), WRI Aqueduct (water-stress baseline), MapOfDataCenters, DataCenterDispatch, PeeringDB, Google News RSS, UK Valuation Office Agency and UK Parliament petitions (UK rows), and statutory municipal property/business tax schedules (validated against audited local council bills). Capacity is disclosed where stated; otherwise it is an estimate from site footprint, operator or project type. Jobs are developer claims.</p>
+      <details class="source-fold"><summary>Sources & methodology</summary><p class="source">Sources: Ember (national electricity mix, 2025), IEA and national statistics for data-centre electricity share (CSO Ireland 2024), WRI Aqueduct (water-stress baseline), MapOfDataCenters, DataCenterDispatch, PeeringDB, Google News RSS, UK Valuation Office Agency and UK Parliament petitions (UK rows), and statutory municipal property/business tax schedules (validated against audited local council bills). Capacity is disclosed where stated; otherwise it is an estimate from site footprint, operator or project type. Jobs are developer claims.</p></details>
     </aside>
 
     <section class="map-wrap">
@@ -78,7 +98,19 @@
     <div class="drawer-scrim" id="drawer-scrim" hidden></div>
   </main>
 
+  <div class="modal" id="compare-modal" hidden>
+    <div class="modal-scrim" id="compare-scrim"></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cmp-title">
+      <div class="modal-head">
+        <h2 id="cmp-title">Compare markets</h2>
+        <button id="compare-close" type="button" aria-label="Close">×</button>
+      </div>
+      <p class="note">Disclosed GW counts only capacity stated by developers; estimated MW is excluded. <span class="thin">†</span> = thin news coverage (under 25% of schemes matched), so contested share may be understated. Click a column to sort; click a row to open that market.</p>
+      <div id="compare-body"></div>
+    </div>
+  </div>
+
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>
